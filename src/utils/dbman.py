@@ -1,13 +1,18 @@
+import os
+
 import pandas as pd
 import psycopg2
+from dotenv import load_dotenv
 
+load_dotenv()
 # Database connection parameters
+
 db_params = {
-    "host": "localhost",
-    "database": "fault_detection", 
-    "user": "username",
-    "password": "password",
-    "port": 5432,
+    "host": os.getenv("DB_HOST", "localhost"),
+    "port": os.getenv("DB_PORT", "5432"),
+    "database": os.getenv("DB_NAME", "fault_detection"),
+    "user": os.environ["DB_USER"],
+    "password": os.environ["DB_PASSWORD"],
 }
 
 def extract(query:str):
