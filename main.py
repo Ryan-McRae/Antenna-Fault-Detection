@@ -1,18 +1,18 @@
-"""Makes the plots for the project.
+"""Runs the whole project, from the split to the plots.
 
-This gets the training data from PostgreSQL and makes two plots: a heatmap of
-the average z-score of each feature for each fault type, and a box plot of every
-feature for each fault type.
+This makes the train, test and val tables, scores the decision tree on the
+validation set, and then tests how well each model handles noise. It makes three
+plots: a heatmap of the average z-score of each feature for each fault type, a
+picture of the decision tree, and the accuracy of each model as more noise is added.
 
-The database must be running and the split must already be made before running this.
+The database must be running and the dataset must be loaded before running this.
 """
 
 from src.utils import setup
-from src.models import models
+from src.models import models, noise
 from sklearn.metrics import classification_report
 import matplotlib.pyplot as plt
 import pandas as pd
-import numpy as np
 
 import seaborn as sns
 
@@ -36,8 +36,8 @@ features = [
 ]
 
 if __name__ == "__main__":
-    # setup.create_tables()
-    # setup.ttv_split()
+    setup.create_tables()
+    setup.ttv_split()
     df = setup.group_wise_comparison().rename(index=fault_mapping)
 
     plt.figure(figsize=(10, 6))
@@ -51,50 +51,33 @@ if __name__ == "__main__":
 
     training_df = setup.get_table(table="train")
     x = training_df[features].to_numpy()
-    # print(training_df.iloc[:, [1,2,3,4,5,6,7]].columns)
-    # y = training_df.iloc[:, [-1]].to_numpy()
 
-    # testing_df = setup.get_table(table="val")
-    # x_predict = testing_df.iloc[:, [1,2,3,4,5,6,7]].to_numpy()
-    # y_actual = testing_df.iloc[:, [-1]].to_numpy()
-    # y_predict = models.decision_tree(x,y, x_predict)
-    # print(y_actual)
-    # print(y_predict[:, np.newaxis])
+    val_df = setup.get_table(table="val")
 
-    # print(y_actual - y_predict[:, np.newaxis])
-    # Assuming 'df' is your DataFrame containing your 7 features and a 'Fault_Type' column
-# 1. Melt the DataFrame into long format
+    y = training_df["Fault_Type"].to_numpy()
+    x_val = val_df[features].to_numpy()
+    y_val = val_df["Fault_Type"].to_numpy()
 
-    df_melted = pd.melt(
-        training_df,
-        id_vars=["Fault_Type"],  # Keep your target label
-        value_vars=features,  # The 7 RF features
-        var_name="Feature",
-        value_name="Z_Score",
-    )
+    fault_names = list(fault_mapping.values())
 
-    df_melted["Fault_Name"] = df_melted["Fault_Type"].map(fault_mapping)
+    y_predict = models.decision_tree(x, y, x_val)
+    models.save_tree_plot(x, y, features, fault_names, "data/results/tree.png")
 
-    # 2. Set up the Seaborn plot
-    plt.figure(figsize=(14, 7))
-    class_report = classification_report(y_val, y_predict, target_names=list(fault_mapping.values()))
+    class_report = classification_report(y_val, y_predict, target_names=fault_names)
+    print(class_report)
 
-    # You can use sns.boxplot, sns.violinplot, or sns.stripplot here.
-    # A boxplot is great for seeing the median and spread of Z-scores per feature per fault.
-    sns.boxplot(
-        data=df_melted,
-        x="Feature",
-        y="Z_Score",
-        hue="Fault_Name",
-        palette="Set2",
-        showfliers=False,  # Set to True if you want to see outlier points
-    )
+    # Noise testing since the data is exceptionally clean
+    levels = [0, 0.1, 0.25, 0.5, 0.75, 1.0]
+    noisy_results = noise.noise_test(x, y, x_val, y_val, levels)
+    print(noisy_results)
 
-    plt.title("Z-Score Distribution of RF Features Across Antenna Fault Types")
-    plt.xlabel("RF Feature")
-    plt.ylabel("Z-Score (Standard Deviations from Global Mean)")
-    plt.xticks(rotation=45, ha="right")
-    plt.legend(title="Fault Type", bbox_to_anchor=(1.05, 1), loc="upper left")
+    noisy_df = pd.DataFrame(noisy_results, index=levels)
+    plt.figure(figsize=(10, 6))
+    sns.lineplot(data=noisy_df, marker="o")
+    plt.title("Model Accuracy vs. Noise Level")
+    plt.xlabel("Noise Level (Std Dev)")
+    plt.ylabel("Accuracy")
+    plt.ylim(0, 1.05)
     plt.tight_layout()
-
+    plt.savefig("data/results/noise_results.png", dpi=150)
     plt.show()
