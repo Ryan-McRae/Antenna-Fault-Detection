@@ -31,8 +31,30 @@ def decision_tree(x_train, y_train, x_predict):
     Returns:
         The predicted fault type for each row in x_predict.
     """
-    clf_model = tree.DecisionTreeClassifier()
-    clf_model = clf_model.fit(x_train, y_train)
-    y_predict = clf_model.predict(x_predict)
+    return train_tree(x_train, y_train).predict(x_predict)
 
-    return y_predict
+
+def save_tree_plot(x_train, y_train, feature_names, class_names, path):
+    """Train a decision tree and save a picture of its splits.
+
+    Args:
+        x_train: The features to train on.
+        y_train: The fault type for each row in x_train.
+        feature_names: The name of each feature, in the same order as x_train.
+        class_names: The name of each fault type, in order from 0 to 5.
+        path: Where to save the picture.
+    """
+    fig, ax = plt.subplots(figsize=(15, 10))
+    tree.plot_tree(
+        train_tree(x_train, y_train),
+        feature_names=feature_names,
+        class_names=class_names,
+        filled=True,
+        rounded=True,
+        impurity=False,
+        fontsize=10,
+        ax=ax,
+    )
+    fig.tight_layout()
+    fig.savefig(path, dpi=100)
+    plt.close(fig)
