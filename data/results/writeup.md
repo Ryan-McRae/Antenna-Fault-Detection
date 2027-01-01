@@ -85,19 +85,46 @@ Bending, Humidity and Length Variation are the least certain names. The values a
 
 ![Decision tree](tree.png)
 
-The tree only needs five splits to separate all 1,055 training rows, and it uses four of the seven features. With the correct labels it reads quite nicely:
+The tree only needs five splits to separate all 1,055 training rows, and it uses four of the seven features. It reads quite nicely:
 
-1. `S11` at or below -0.731 is **Healthy**.
+1. Efficiency above 1.169 is **Healthy**.
 2. Of the rest, `Z_Real` above 0.741 is **Bad Connection**.
 3. `Z_Imag` then splits what is left into two pairs, at -0.253.
 4. In the lower pair, `Z_Real` at or below -0.384 is **Length Variation**, otherwise it is **Humidity**.
-5. In the higher pair, bandwidth at or below -0.455 is **Broken Element**, otherwise it is **Bending**.
+5. In the higher pair, `S11` at or below 0.51 is **Bending**, otherwise it is **Broken Element**.
 
 These are mostly the same features that stood out in the heatmap. It also shows why an average near zero doesn't make a feature useless. Humidity has an average `Z_Real` of 0.01, but that is still enough to tell it apart from Length Variation.
 
+This is not the only tree that works. Healthy can be separated from the rest just as well using `S11`, VSWR or gain, and the tree picks between equally good splits at random. I fixed the random state so that it gives the same tree every time.
+
+On the validation set the tree gets all 147 rows right. None of these rows are in the training set, so it isn't just remembering them. The data is simply very clean.
+
+## Adding Noise
+
+A perfect score doesn't tell us much about real measurements, which are never this clean. So I trained each model on the clean training set, added random noise to the validation set, and checked how many it still got right. Each noise level was run 20 times and averaged. A noise level of 1 is one standard deviation.
+
+![Model accuracy as noise is added](noise_results.png)
+
+| Noise level | Baseline | Decision Tree | KNN |
+|---|---|---|---|
+| 0 | 16.3% | 100% | 98.6% |
+| 0.1 | 16.3% | 97.1% | 98.4% |
+| 0.25 | 16.3% | 88.2% | 95.3% |
+| 0.5 | 16.3% | 71.5% | 86.7% |
+| 0.75 | 16.3% | 58.7% | 75.9% |
+| 1 | 16.3% | 48.0% | 69.7% |
+
+The baseline always predicts the same fault type, so it shows what a model that has learned nothing would get.
+
+The tree wins on clean data, but KNN is already ahead at a noise level of 0.1, and the gap grows from there. I think this comes down to how they work. The tree checks one feature at a time against a hard cut-off, so a small change can send a row down the wrong branch. KNN compares all seven features at once, so a small change in one of them matters less.
+
+If I had to pick one for real measurements, I would go with KNN.
+
 ## Limitations
 
-- The tree is perfect on the data it was trained on. I have not scored it on the test set yet, so this says nothing about new data.
+- All of the scores are on the validation set, which only has 147 rows. I have not used the test set yet, and will keep it for one final check.
+- The noise is random and the same size for every feature, so it is only a rough stand-in for what real equipment would do.
+- Accuracy treats every mistake the same. Calling a broken antenna Healthy is much worse than mixing up two faults, and I have not looked at that yet.
 - The features were standardised across the entire dataset before it was published, so there is some leakage from the test data into the training data.
 - The values are z-scores and not real units, so I can't check them against targets such as 50 Ω or -10 dB.
 - Real measurements are rarely separated this cleanly. The Kaggle page doesn't say how the data was collected, so I would not assume this works on real antennas.

@@ -2,6 +2,10 @@
 
 Can we tell what is wrong with an antenna just by looking at its electromagnetic measurements? That is the question I am trying to answer here. The data lives in **PostgreSQL**, the train/test/validation split is done in SQL, and the plotting and modelling are done in **Python**.
 
+**What I found:** a decision tree gets a perfect score on this dataset, but it is also the first to fall apart when the measurements get noisy. K-nearest neighbours (KNN) is slightly worse on clean data, but holds up much better.
+
+![Model accuracy as noise is added](data/results/noise_results.png)
+
 This is still a work in progress, so I have tried to be clear about what works now and what is still to come.
 
 ---
@@ -42,9 +46,9 @@ Only Healthy is confirmed by the data. The other five are my best guess based on
 │   ├── raw/            # The Kaggle csv goes here (not included in the repo)
 │   └── results/        # Plots and the write-up
 ├── src/
-│   ├── models/         # The decision tree
+│   ├── models/         # The models and the noise test
 │   └── utils/          # PostgreSQL connection, table creation and the split
-├── main.py             # Makes the heatmap and box plot
+├── main.py             # Runs everything, from the split to the plots
 ├── docker-compose.yml  # Runs PostgreSQL in Docker
 ├── .env.example        # Copy this to .env and add your own details
 ├── requirements.txt    # Python packages
@@ -115,20 +119,16 @@ You will need **Python** (I used 3.14) and **Docker**. You don't need to install
    ```
    Type `\q` to leave.
 
-7. **Create the split**
-
-   This makes the `train`, `test` and `val` tables. If they already exist, they are dropped and made again.
-   ```bash
-   python -c "from src.utils import setup; setup.create_tables(); setup.ttv_split()"
-   ```
-
-8. **Run it**
+7. **Run it**
    ```bash
    python main.py
    ```
-   This opens two plots, one after the other, so close the first to see the second:
-   * A heatmap of the average z-score of each feature for each fault type. This is also saved to `data/results/feature_means.png`.
-   * A box plot of every feature for each fault type.
+   This makes the `train`, `test` and `val` tables, and prints the scores. If the tables already exist, they are dropped and made again.
+
+   It also saves three plots to `data/results/`. The first and last also open on screen, one after the other, so close the first to see the next:
+   * A heatmap of the average z-score of each feature for each fault type.
+   * The decision tree and its splits.
+   * The accuracy of each model as more noise is added.
 
 When you are done, `docker compose down` stops the database. Your data is kept for next time, so you only need `docker compose up -d` and `python main.py` from then on.
 
@@ -159,7 +159,24 @@ This shows the average z-score of each feature for each fault type. Red is above
 
 ![Decision tree](data/results/tree.png)
 
-The decision tree separates all 1,055 training rows perfectly, using only five splits. That sounds great, but this is on the data it was trained on, so it says nothing about how well it does on new data. It also makes me think that the dataset is a lot cleaner than real measurements would be.
+The decision tree separates all 1,055 training rows perfectly, using only five splits. It also gets all 147 rows in the validation set right. No rows are shared between the two, so the dataset really is this clean. Real measurements probably wouldn't be, which is why I tested the models with noise.
+
+### Adding noise
+
+I trained each model on the clean training set, then added random noise to the validation set before scoring it. This is the accuracy, averaged over 20 runs for each noise level. A noise level of 1 is one standard deviation.
+
+| Noise level | Baseline | Decision Tree | KNN |
+|---|---|---|---|
+| 0 | 16.3% | 100% | 98.6% |
+| 0.1 | 16.3% | 97.1% | 98.4% |
+| 0.25 | 16.3% | 88.2% | 95.3% |
+| 0.5 | 16.3% | 71.5% | 86.7% |
+| 0.75 | 16.3% | 58.7% | 75.9% |
+| 1 | 16.3% | 48.0% | 69.7% |
+
+The baseline always predicts the same fault type, so it shows what a model that has learned nothing would get.
+
+The decision tree is the best on clean data, but KNN is better as soon as there is any noise. I think this is because the tree uses hard cut-offs, so a small change can push a row to the wrong side of a split. KNN uses all seven features together, so a small change matters less. If I had to pick one for real measurements, I would go with KNN.
 
 The full explanation is in the [write-up](data/results/writeup.md).
 
@@ -169,13 +186,13 @@ The full explanation is in the [write-up](data/results/writeup.md).
 
 * The features were already standardised using z-score across the entire dataset before it was published. This means there is some leakage from the test data into the training data, and I can't undo it without the original values.
 * Five of the six fault names are not confirmed.
+* The noise is random and the same size for every feature, so it is only a rough stand-in for what real equipment would do.
 * The Kaggle page doesn't say how the data was collected, so I can't say how well this would work on real antennas.
 
 ---
 
 ## What's Next
 
-* Score the model on the test set
-* Compare the decision tree with k-nearest neighbours
-* See how well the models hold up when noise is added to the measurements
+* Look at which faults get missed first when noise is added
+* Do one final score on the test set, which I haven't used yet
 * Load the data automatically when the database starts
