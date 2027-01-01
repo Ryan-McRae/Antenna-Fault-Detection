@@ -1,7 +1,34 @@
 from src.utils import dbman
 
 
+def drop_tables():
+    """Drop all the tables we make, so that we can start fresh.
+
+    The original dataset table is left alone.
+    """
+    queries = ["""
+    drop table if exists temp_set
+    """,
+    """
+    drop table if exists train
+    """,
+    """
+    drop table if exists test
+    """,
+    """
+    drop table if exists val
+    """,
+    """
+    drop table if exists split_fault
+    """,
+    ]
+    q = dbman.n_create(queries=queries)
+    if q:
+        print("Dropped tables!")
+    else:
+        print("Something went wrong!")
 def create_tables():
+    drop_tables()
     queries = ["""
     create table temp_set as 
         select * from dataset
