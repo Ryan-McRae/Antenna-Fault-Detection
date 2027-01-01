@@ -15,6 +15,16 @@ fault_mapping = {
     5: "Length Variation",
 }
 
+features = [
+    "S11 (dB)",
+    "VSWR",
+    "Gain (dBi)",
+    "Eff (%)",
+    "BW (MHz)",
+    "Z_Real (Ohms)",
+    "Z_Imag (Ohms)",
+]
+
 if __name__ == "__main__":
     # setup.create_tables()
     # setup.ttv_split()
@@ -30,7 +40,7 @@ if __name__ == "__main__":
     plt.show()
 
     training_df = setup.get_table(table="train")
-    x = training_df.iloc[:, [1,2,3,4,5,6,7]].to_numpy()
+    x = training_df[features].to_numpy()
     # print(training_df.iloc[:, [1,2,3,4,5,6,7]].columns)
     # y = training_df.iloc[:, [-1]].to_numpy()
 
@@ -44,15 +54,6 @@ if __name__ == "__main__":
     # print(y_actual - y_predict[:, np.newaxis])
     # Assuming 'df' is your DataFrame containing your 7 features and a 'Fault_Type' column
 # 1. Melt the DataFrame into long format
-    features = [
-        "S11 (dB)",
-        "VSWR",
-        "Gain (dBi)",
-        "Eff (%)",
-        "BW (MHz)",
-        "Z_Real (Ohms)",
-        "Z_Imag (Ohms)",
-    ]
 
     df_melted = pd.melt(
         training_df,
