@@ -1,6 +1,23 @@
 """The models used to predict the fault type."""
 
+import matplotlib.pyplot as plt
 from sklearn import tree
+
+
+def train_tree(x_train, y_train):
+    """Train a decision tree.
+
+    The random state is fixed so that we get the same tree every time.
+
+    Args:
+        x_train: The features to train on.
+        y_train: The fault type for each row in x_train.
+
+    Returns:
+        The trained decision tree.
+    """
+    clf_model = tree.DecisionTreeClassifier(random_state=42)
+    return clf_model.fit(x_train, y_train)
 
 
 def decision_tree(x_train, y_train, x_predict):
