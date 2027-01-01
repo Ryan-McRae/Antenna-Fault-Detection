@@ -1,16 +1,37 @@
-# Antenna Fault Detection via Machine Learning & PostgreSQL
+# Antenna Fault Detection with PostgreSQL & Machine Learning
 
-An end-to-end machine learning pipeline for detecting and classifying physical faults in antenna systems from their electromagnetic signatures. Built as a practical upskilling project combining **PostgreSQL-driven data engineering** with **Python machine learning**.
+Can we tell what is wrong with an antenna just by looking at its electromagnetic measurements? That is the question I am trying to answer here. The data lives in **PostgreSQL**, the train/test/validation split is done in SQL, and the plotting and modelling are done in **Python**.
+
+This is still a work in progress, so I have tried to be clear about what works now and what is still to come.
 
 ---
 
 ## Overview
 
-Traditional antenna maintenance relies on slow, manual physical inspections. Using the **[Antenna Fault Detection Dataset](https://www.kaggle.com/datasets/amineipad/antenna-fault-detection-dataset)** from Kaggle, this project maps electromagnetic measurements (such as return loss, impedance, VSWR, gain, and efficiency) directly to underlying physical degradation states—including broken elements, bad connections, bending, length variations, and environmental humidity effects.
+Traditional antenna maintenance relies on slow, manual physical inspections. Using the **[Antenna Fault Detection Dataset](https://www.kaggle.com/datasets/amineipad/antenna-fault-detection-dataset)** from Kaggle, this project tries to go from the measurements straight to the fault.
 
-### Key Architectural Highlights
-* **Database-First Data Engineering:** Rather than handling all preprocessing in memory with Pandas, data ingestion, cleaning, and deterministic train/validation/test splitting are executed directly inside **PostgreSQL**.
-* **Modular Python Pipeline:** Clean separation between database/preprocessing utilities, model training/evaluation logic, and a single reproducible entry point (`main.py`).
+There are 1,500 samples, 250 for each of the 6 conditions. We have seven input features: `S11 (dB)`, `VSWR`, `Gain (dBi)`, `Eff (%)`, `BW (MHz)`, `Z_Real (Ohms)` and `Z_Imag (Ohms)`. The output is `Fault_Type`.
+
+There is also a `Status` column (0 = OK, 1 = Fail). I don't use this as a feature, since it gives away which antennas are healthy.
+
+---
+
+## The Fault Labels
+
+`Fault_Type` is just a number from 0 to 5, and the Kaggle page doesn't say which number belongs to which fault. I first assumed the numbers followed the order the faults are listed in on the page, which made 0 Healthy. This was wrong.
+
+The page does say that `Status` 0 means OK, and the only fault type with a `Status` of 0 is 3. So 3 has to be Healthy. This also fits with the labels being encoded in alphabetical order, which gives us:
+
+| Fault_Type | Condition |
+|---|---|
+| 0 | Bad Connection |
+| 1 | Bending |
+| 2 | Broken Element |
+| 3 | Healthy |
+| 4 | Humidity |
+| 5 | Length Variation |
+
+Only Healthy is confirmed by the data. The other five are my best guess based on the alphabetical order.
 
 ---
 
@@ -18,70 +39,113 @@ Traditional antenna maintenance relies on slow, manual physical inspections. Usi
 
 ```text
 ├── data/
-│   ├── raw/            # Original Kaggle dataset files (unmodified)
-│   └── results/        # Generated evaluation plots, figures, and project write-up
+│   ├── raw/            # The Kaggle csv goes here (not included in the repo)
+│   └── results/        # Plots and the write-up
 ├── src/
-│   ├── models/         # Machine learning model definitions, training, and evaluation
-│   └── utils/          # PostgreSQL connection helpers, SQL queries, and data utilities
-├── main.py             # Main entry point to execute the pipeline
+│   ├── models/         # The decision tree
+│   └── utils/          # PostgreSQL connection, table creation and the split
+├── main.py             # Plots the features for each fault type
+├── psql_cheat.md       # My PostgreSQL notes
 └── README.md
-```
-
----
-
-## Prerequisites
-
-* **Python 3.10+**
-* **PostgreSQL** (local instance or containerized database)
-* **Kaggle Dataset:** Download the *Antenna Fault Detection Dataset* from Kaggle and place the raw file(s) inside `data/raw/`.
-
-### Python Dependencies
-Install the required packages (update or replace with `requirements.txt` / `pyproject.toml` if configured):
-
-```bash
-pip install pandas numpy scikit-learn matplotlib seaborn psycopg2-binary sqlalchemy python-dotenv
 ```
 
 ---
 
 ## Setup & Usage
 
+You will need **Python** (I used 3.14) and a running **PostgreSQL** server.
+
 1. **Clone the repository**
    ```bash
-   git clone <your-repo-url>
-   cd <your-repo-directory>
+   git clone https://github.com/Ryan-McRae/Antenna-Fault-Detection.git
+   cd Antenna-Fault-Detection
    ```
 
-2. **Add the raw dataset**
-   Place the downloaded Kaggle CSV file(s) into `data/raw/`.
-
-3. **Configure PostgreSQL**
-   Ensure your PostgreSQL server is running and configure your connection credentials (e.g., via environment variables or a `.env` file used by `src/utils/`):
-   ```env
-   DB_HOST=localhost
-   DB_PORT=5432
-   DB_NAME=antenna_faults
-   DB_USER=postgres
-   DB_PASSWORD=your_password
+2. **Install the packages**
+   ```bash
+   python -m venv .venv
+   source .venv/bin/activate
+   pip install pandas numpy scikit-learn matplotlib seaborn psycopg2-binary
    ```
 
-4. **Run the pipeline**
-   Execute the main entry point to load the data into PostgreSQL, perform the SQL-based train/test split, train the models, and export visual results:
+3. **Add the dataset**
+
+   Download it from Kaggle and save it as `data/raw/antenna_dataset.csv`.
+
+4. **Create the database and load the data**
+
+   Create the database and connect to it from the project folder:
+   ```bash
+   createdb fault_detection
+   psql -d fault_detection
+   ```
+   Then run the following inside `psql`:
+   ```sql
+   create table dataset (
+       id serial primary key,
+       "S11 (dB)" double precision,
+       "VSWR" double precision,
+       "Gain (dBi)" double precision,
+       "Eff (%)" double precision,
+       "BW (MHz)" double precision,
+       "Z_Real (Ohms)" double precision,
+       "Z_Imag (Ohms)" double precision,
+       "Status" int,
+       "Fault_Type" int
+   );
+
+   \copy dataset ("S11 (dB)", "VSWR", "Gain (dBi)", "Eff (%)", "BW (MHz)", "Z_Real (Ohms)", "Z_Imag (Ohms)", "Status", "Fault_Type") from 'data/raw/antenna_dataset.csv' with (format csv, header)
+   ```
+
+5. **Add your login details**
+
+   For now these are set in `db_params` at the top of `src/utils/dbman.py`. Change the user and password to your own.
+
+6. **Create the split**
+
+   Only run this once, as running it again will add the same rows a second time.
+   ```bash
+   python -c "from src.utils import setup; setup.create_tables(); setup.ttv_split()"
+   ```
+
+7. **Run it**
    ```bash
    python main.py
    ```
+   This opens a box plot of every feature for each fault type.
 
 ---
 
-## Workflow Summary
+## How the Split Works
 
-1. **Ingestion & Storage (`PostgreSQL`):** Raw RF measurements from `data/raw/` are loaded into structured PostgreSQL tables.
-2. **In-Database Splitting (`PostgreSQL`):** Train, validation, and test splits are generated directly via SQL queries to keep data partitioning reproducible and decoupled from Python runtime state.
-3. **Model Training & Evaluation (`src/models/`):** Models are trained on the queried splits and evaluated on classification accuracy, confusion matrices, and feature importance across fault classes.
-4. **Reporting (`data/results/`):** Diagnostic figures, evaluation charts, and a detailed technical write-up of the findings are saved to `data/results/`.
+Each fault type is split separately, so that all six are represented in every set. The row `id` is hashed into a bucket from 0 to 99, and the bucket decides where the row goes. Because it uses the `id` and not a random number, we get the same split every time.
+
+This gives 1,055 rows for training, 298 for testing and 147 for validation, so roughly 70/20/10.
 
 ---
 
-## Results & Write-Up
+## Results So Far
 
-All generated plots, confusion matrices, and the full analysis write-up documenting model performance and RF domain insights can be found in the [`data/results/`](data/results/) directory.
+![Decision tree](data/results/tree.png)
+
+The decision tree separates all 1,055 training rows perfectly, using only five splits. That sounds great, but this is on the data it was trained on, so it says nothing about how well it does on new data. It also makes me think that the dataset is a lot cleaner than real measurements would be.
+
+The write-up is in [`data/results/`](data/results/). **Note:** the write-up and `corr_matrix.png` were made before I fixed the labels, so the fault names and the conclusions about them are still wrong there. I need to redo these.
+
+---
+
+## Limitations
+
+* The features were already standardised using z-score across the entire dataset before it was published. This means there is some leakage from the test data into the training data, and I can't undo it without the original values.
+* Five of the six fault names are not confirmed.
+* The Kaggle page doesn't say how the data was collected, so I can't say how well this would work on real antennas.
+
+---
+
+## What's Next
+
+* Redo the write-up and heatmap with the correct labels
+* Score the model on the test set
+* Compare the decision tree with k-nearest neighbours
+* See how well the models hold up when noise is added to the measurements
+* Load the data from code, and move the login details out of the code
