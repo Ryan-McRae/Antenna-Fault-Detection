@@ -1,5 +1,5 @@
 from src.utils import setup
-from models import models
+from src.models import models
 import matplotlib.pyplot as plt
 import matplotlib.colors as mcolors
 import pandas as pd
@@ -61,12 +61,12 @@ if __name__ == "__main__":
 
     # Optional: Map your integer fault types to readable names for a clean legend
     fault_mapping = {
-        0: "Healthy",
-        1: "Broken Element",
-        2: "Length Variation",
-        3: "Bad Connection",
-        4: "Bending",
-        5: "Humidity",
+        0: "Bad Connection",
+        1: "Bending",
+        2: "Broken Element",
+        3: "Healthy",
+        4: "Humidity",
+        5: "Length Variation",
     }
     df_melted["Fault_Name"] = df_melted["Fault_Type"].map(fault_mapping)
 
