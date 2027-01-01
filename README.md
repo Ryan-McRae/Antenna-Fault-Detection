@@ -45,6 +45,10 @@ Only Healthy is confirmed by the data. The other five are my best guess based on
 │   ├── models/         # The decision tree
 │   └── utils/          # PostgreSQL connection, table creation and the split
 ├── main.py             # Makes the heatmap and box plot
+├── docker-compose.yml  # Runs PostgreSQL in Docker
+├── .env.example        # Copy this to .env and add your own details
+├── requirements.txt    # Python packages
+├── docker_cheat.md     # My Docker notes
 ├── psql_cheat.md       # My PostgreSQL notes
 └── README.md
 ```
@@ -53,7 +57,7 @@ Only Healthy is confirmed by the data. The other five are my best guess based on
 
 ## Setup & Usage
 
-You will need **Python** (I used 3.14) and a running **PostgreSQL** server.
+You will need **Python** (I used 3.14) and **Docker**. You don't need to install PostgreSQL, as it runs inside a Docker container.
 
 1. **Clone the repository**
    ```bash
@@ -65,21 +69,34 @@ You will need **Python** (I used 3.14) and a running **PostgreSQL** server.
    ```bash
    python -m venv .venv
    source .venv/bin/activate
-   pip install pandas numpy scikit-learn matplotlib seaborn psycopg2-binary
+   pip install -r requirements.txt
    ```
 
 3. **Add the dataset**
 
    Download it from Kaggle and save it as `data/raw/antenna_dataset.csv`.
 
-4. **Create the database and load the data**
+4. **Add your database details**
 
-   Create the database and connect to it from the project folder:
+   Make your own copy of the example file:
    ```bash
-   createdb fault_detection
-   psql -d fault_detection
+   cp .env.example .env
    ```
-   Then run the following inside `psql`:
+   Open `.env` and choose a username and password. Docker creates the database with these, and Python uses the same ones to connect, so they can be anything you like. Port 5433 is used so that it doesn't clash with a PostgreSQL server you might already have.
+
+5. **Start the database**
+   ```bash
+   docker compose up -d
+   ```
+
+6. **Load the data**
+
+   Copy the csv into the container, then open `psql` inside it. Use the username from your `.env`:
+   ```bash
+   docker compose cp data/raw/antenna_dataset.csv db:/tmp/antenna_dataset.csv
+   docker compose exec db psql -U your_username_here -d fault_detection
+   ```
+   If it can't connect, give the database a few seconds to start and try again. Then run the following inside `psql`:
    ```sql
    create table dataset (
        id serial primary key,
@@ -94,27 +111,26 @@ You will need **Python** (I used 3.14) and a running **PostgreSQL** server.
        "Fault_Type" int
    );
 
-   \copy dataset ("S11 (dB)", "VSWR", "Gain (dBi)", "Eff (%)", "BW (MHz)", "Z_Real (Ohms)", "Z_Imag (Ohms)", "Status", "Fault_Type") from 'data/raw/antenna_dataset.csv' with (format csv, header)
+   \copy dataset ("S11 (dB)", "VSWR", "Gain (dBi)", "Eff (%)", "BW (MHz)", "Z_Real (Ohms)", "Z_Imag (Ohms)", "Status", "Fault_Type") from '/tmp/antenna_dataset.csv' with (format csv, header)
    ```
+   Type `\q` to leave.
 
-5. **Add your login details**
+7. **Create the split**
 
-   For now these are set in `db_params` at the top of `src/utils/dbman.py`. Change the user and password to your own.
-
-6. **Create the split**
-
-   Only run this once, as running it again will add the same rows a second time.
+   This makes the `train`, `test` and `val` tables. If they already exist, they are dropped and made again.
    ```bash
    python -c "from src.utils import setup; setup.create_tables(); setup.ttv_split()"
    ```
 
-7. **Run it**
+8. **Run it**
    ```bash
    python main.py
    ```
    This opens two plots, one after the other, so close the first to see the second:
    * A heatmap of the average z-score of each feature for each fault type. This is also saved to `data/results/feature_means.png`.
    * A box plot of every feature for each fault type.
+
+When you are done, `docker compose down` stops the database. Your data is kept for next time, so you only need `docker compose up -d` and `python main.py` from then on.
 
 ---
 
@@ -162,4 +178,4 @@ The full explanation is in the [write-up](data/results/writeup.md).
 * Score the model on the test set
 * Compare the decision tree with k-nearest neighbours
 * See how well the models hold up when noise is added to the measurements
-* Load the data from code, and move the login details out of the code
+* Load the data automatically when the database starts
