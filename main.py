@@ -9,6 +9,7 @@ The database must be running and the split must already be made before running t
 
 from src.utils import setup
 from src.models import models
+from sklearn.metrics import classification_report
 import matplotlib.pyplot as plt
 import pandas as pd
 import numpy as np
@@ -76,6 +77,7 @@ if __name__ == "__main__":
 
     # 2. Set up the Seaborn plot
     plt.figure(figsize=(14, 7))
+    class_report = classification_report(y_val, y_predict, target_names=list(fault_mapping.values()))
 
     # You can use sns.boxplot, sns.violinplot, or sns.stripplot here.
     # A boxplot is great for seeing the median and spread of Z-scores per feature per fault.
