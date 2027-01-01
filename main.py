@@ -1,30 +1,33 @@
 from src.utils import setup
 from src.models import models
 import matplotlib.pyplot as plt
-import matplotlib.colors as mcolors
 import pandas as pd
 import numpy as np
 
 import seaborn as sns
 
+fault_mapping = {
+    0: "Bad Connection",
+    1: "Bending",
+    2: "Broken Element",
+    3: "Healthy",
+    4: "Humidity",
+    5: "Length Variation",
+}
+
 if __name__ == "__main__":
     # setup.create_tables()
     # setup.ttv_split()
-    # df = setup.group_wise_comparison()
+    df = setup.group_wise_comparison().rename(index=fault_mapping)
 
-    # cmap = mcolors.ListedColormap(["red", "yellow", "green"])
-    # bounds:list=[0.0, 0.3, 0.7, 1.0]
-    # norm = mcolors.BoundaryNorm(bounds, cmap.N)
-
-    # # df = df.corr()
-    # plt.figure(figsize=(8, 6))
-    # sns.heatmap(
-    #     df.abs(), annot=df, cmap=cmap, norm=norm, fmt=".2f", linewidths=0.5
-    # )
-
-    # plt.title("Feature Correlation Matrix")
-    # plt.tight_layout()
-    # plt.show()
+    plt.figure(figsize=(10, 6))
+    sns.heatmap(df, annot=True, fmt=".2f", cmap="RdBu_r", center=0, linewidths=0.5, vmin=-2, vmax=2)
+    plt.title("Mean Z-Score per Feature and Fault Type")
+    plt.xlabel("RF Feature")
+    plt.ylabel("Fault Type")
+    plt.tight_layout()
+    plt.savefig("data/results/feature_means.png", dpi=150)
+    plt.show()
 
     training_df = setup.get_table(table="train")
     x = training_df.iloc[:, [1,2,3,4,5,6,7]].to_numpy()
@@ -59,15 +62,6 @@ if __name__ == "__main__":
         value_name="Z_Score",
     )
 
-    # Optional: Map your integer fault types to readable names for a clean legend
-    fault_mapping = {
-        0: "Bad Connection",
-        1: "Bending",
-        2: "Broken Element",
-        3: "Healthy",
-        4: "Humidity",
-        5: "Length Variation",
-    }
     df_melted["Fault_Name"] = df_melted["Fault_Type"].map(fault_mapping)
 
     # 2. Set up the Seaborn plot
