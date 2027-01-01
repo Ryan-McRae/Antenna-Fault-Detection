@@ -1,3 +1,8 @@
+"""Sets up the tables, makes the split and gets the data back out.
+
+All of the work is done in SQL. Python only sends the queries.
+"""
+
 from src.utils import dbman
 
 
@@ -27,8 +32,18 @@ def drop_tables():
         print("Dropped tables!")
     else:
         print("Something went wrong!")
+
 def create_tables():
+    """Make the empty train, test and val tables.
+
+    Any old ones are dropped first. This also makes temp_set, which is a copy of
+    the dataset, so that we never work on the original.
+
+    Run ttv_split after this to fill the tables.
+    """
+
     drop_tables()
+
     queries = ["""
     create table temp_set as 
         select * from dataset
@@ -56,8 +71,19 @@ def create_tables():
         print("Failed")
 
 def ttv_split(pcts:list=[70,20,10],
-              feature:str="Fault_Type",
               y:list=[0,1,2,3,4,5]):
+    """Split the data into the train, test and val tables.
+
+    Each fault type is split separately, so that all of them end up in every table.
+    The id of each row is hashed into a bucket from 0 to 99, and the bucket decides
+    which table the row goes to. This means we get the same split every time.
+
+    Run create_tables before this, otherwise the rows get added a second time.
+
+    Args:
+        pcts: The rough percentages for train, test and val, in that order.
+        y: The fault types to split.
+    """
 
     tables = ["train","test","val"]
 
@@ -92,6 +118,13 @@ def ttv_split(pcts:list=[70,20,10],
         dbman.create(query="""drop table split_fault""")
 
 def group_wise_comparison():
+    """Get the average of each feature for each fault type.
+
+    This only uses the training set.
+
+    Returns:
+        A DataFrame with one row per fault type and one column per feature.
+    """
     query = """
     select 
             t."Fault_Type" as fault_type,
@@ -111,6 +144,14 @@ def group_wise_comparison():
     return df.set_index("fault_type")
 
 def get_table(table:str="train"):
+    """Get a whole table from the database.
+
+    Args:
+        table: The name of the table, for example train, test or val.
+
+    Returns:
+        A DataFrame with every row in the table.
+    """
     q = f"""
     select *
     from {table}

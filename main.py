@@ -1,3 +1,12 @@
+"""Makes the plots for the project.
+
+This gets the training data from PostgreSQL and makes two plots: a heatmap of
+the average z-score of each feature for each fault type, and a box plot of every
+feature for each fault type.
+
+The database must be running and the split must already be made before running this.
+"""
+
 from src.utils import setup
 from src.models import models
 import matplotlib.pyplot as plt
