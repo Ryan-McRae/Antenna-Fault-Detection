@@ -44,7 +44,7 @@ Only Healthy is confirmed by the data. The other five are my best guess based on
 ├── src/
 │   ├── models/         # The decision tree
 │   └── utils/          # PostgreSQL connection, table creation and the split
-├── main.py             # Plots the features for each fault type
+├── main.py             # Makes the heatmap and box plot
 ├── psql_cheat.md       # My PostgreSQL notes
 └── README.md
 ```
@@ -112,7 +112,9 @@ You will need **Python** (I used 3.14) and a running **PostgreSQL** server.
    ```bash
    python main.py
    ```
-   This opens a box plot of every feature for each fault type.
+   This opens two plots, one after the other, so close the first to see the second:
+   * A heatmap of the average z-score of each feature for each fault type. This is also saved to `data/results/feature_means.png`.
+   * A box plot of every feature for each fault type.
 
 ---
 
@@ -126,11 +128,24 @@ This gives 1,055 rows for training, 298 for testing and 147 for validation, so r
 
 ## Results So Far
 
+### What each fault looks like
+
+![Mean z-score per feature and fault type](data/results/feature_means.png)
+
+This shows the average z-score of each feature for each fault type. Red is above the dataset average and blue is below, so red doesn't always mean bad.
+
+* **Healthy** has the lowest S11 and VSWR, and the highest gain, efficiency and bandwidth, which is what we want from a working antenna.
+* **Broken Element** is the worst on all five of those.
+* **Bad Connection** stands out with a high `Z_Real`, which makes sense as a bad contact adds resistance.
+* **Bending**, **Humidity** and **Length Variation** are milder and harder to tell apart from the averages alone.
+
+### The decision tree
+
 ![Decision tree](data/results/tree.png)
 
 The decision tree separates all 1,055 training rows perfectly, using only five splits. That sounds great, but this is on the data it was trained on, so it says nothing about how well it does on new data. It also makes me think that the dataset is a lot cleaner than real measurements would be.
 
-The write-up is in [`data/results/`](data/results/). **Note:** the write-up and `corr_matrix.png` were made before I fixed the labels, so the fault names and the conclusions about them are still wrong there. I need to redo these.
+The full explanation is in the [write-up](data/results/writeup.md).
 
 ---
 
@@ -144,7 +159,6 @@ The write-up is in [`data/results/`](data/results/). **Note:** the write-up and 
 
 ## What's Next
 
-* Redo the write-up and heatmap with the correct labels
 * Score the model on the test set
 * Compare the decision tree with k-nearest neighbours
 * See how well the models hold up when noise is added to the measurements

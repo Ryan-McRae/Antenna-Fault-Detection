@@ -1,71 +1,103 @@
-## Explaining RF Features
+# Antenna Fault Detection: Write-Up
 
-### 1\. S11 (Return Loss, dB)
+## Explaining the RF Features
 
-S11 measures how much of the electrical signal is reflected back toward the transmitter due to impedance mismatch. In an ideal system, energy is fully converted to radiated radio waves.
+### 1. S11 (dB)
 
-- **Target Behavior:** A healthy return loss is negative, typically between −10 dB−10 dB and −20 dB−20 dB, indicating minimal signal echo.
+S11 measures how much of the signal is reflected back toward the transmitter because of an impedance mismatch. Ideally, as little as possible comes back.
 
-### 2\. VSWR (Voltage Standing Wave Ratio)
+- **What we want:** A low (more negative) value. Below -10 dB is usually considered good.
 
-VSWR offers a complementary perspective to return loss. When a reflected wave meets an incoming wave, it creates a standing wave along the transmission line.
+### 2. VSWR (Voltage Standing Wave Ratio)
 
-- **Target Behavior:** Lower VSWR values (approaching 1.01.0) indicate optimal power transfer. Excessively high standing waves can cause dangerous voltage spikes and transmitter damage.
+VSWR is another way of looking at the same reflection. When the reflected wave meets the incoming wave, it creates a standing wave along the transmission line.
 
-### 3\. Gain (dBi)
+- **What we want:** A value close to 1. High values mean that power is being reflected, which can damage the transmitter.
 
-Gain measures how effectively the antenna focuses radiated power in a specific direction relative to an isotropic radiator. High gain reflects concentrated directional efficiency.
+### 3. Gain (dBi)
 
-### 4\. Efficiency (%)
+Gain measures how well the antenna focuses its power in a specific direction, compared to an antenna that radiates equally in all directions.
 
-Efficiency is the ratio of total radiated power to input power, accounting for ohmic losses, dielectric losses, and mismatch losses.
+### 4. Efficiency (%)
 
-### 5\. Bandwidth (MHz)
+Efficiency is how much of the input power actually gets radiated. The rest is lost along the way, for example as heat.
 
-Bandwidth defines the continuous frequency range over which the antenna maintains acceptable operating performance and matching characteristics.
+### 5. Bandwidth (MHz)
 
-### 6\. Input Impedance (ZZ)
+Bandwidth is the range of frequencies over which the antenna still performs well.
 
-Impedance represents the total electrical opposition the radio encounters when driving the antenna. It is split into two components:
+### 6. Input Impedance (Ohms)
 
-- **ZRealZReal​ (Resistance):** The productive component representing energy actually radiated as radio waves (plus minimal conductor resistance). In standard systems, this should target 50 Ω50Ω to match transmission lines.
-- **ZImagZImag​ (Reactance):** The reactive component representing energy temporarily stored in near-field electric or magnetic fields that bounces back instead of radiating. This should remain as close to 0 Ω0Ω as possible at the operating frequency.
+Impedance is the total opposition the radio sees when driving the antenna. It is split into two parts:
 
-## Mapping Physical Faults to RF Signatures
+- **Z_Real (Resistance):** Covers the power that is radiated as well as the power lost as heat. This is usually designed to be 50 Ω to match the transmission line.
+- **Z_Imag (Reactance):** Covers the energy that is stored around the antenna instead of being radiated. This should be as close to 0 Ω as possible.
 
-The core objective is to map these 7 RF features to 6 distinct physical states (encoded from 00 to 55):
+## The Fault Types
 
-- **0 -\> Healthy:** Nominal geometry, clean contacts, standard conditions.
-- **1 -\> Broken Element:** Severed or fractured radiating element altering current paths.
-- **2 -\> Length Variation:** Physical dimensional shift altering resonant frequency.
-- **3 -\> Bad Connection:** Contact resistance from loose joints or corrosion.
-- **4 -\> Bending:** Structural warping altering spatial geometry and mutual coupling.
-- **5 -\> Humidity:** Moisture ingress introducing high dielectric loading.
+| Fault_Type | Condition | What it means |
+|---|---|---|
+| 0 | Bad Connection | Extra contact resistance from loose joints or corrosion |
+| 1 | Bending | The antenna is warped out of shape |
+| 2 | Broken Element | Part of the antenna is severed or fractured |
+| 3 | Healthy | Nothing wrong |
+| 4 | Humidity | Moisture is affecting the antenna |
+| 5 | Length Variation | The antenna is longer or shorter than it should be |
 
-## Physical-to-Electrical Expectations
+I first had these in the wrong order, with 0 as Healthy. The Kaggle page says that a `Status` of 0 means OK, and only fault type 3 has that status, so 3 has to be Healthy. The other five follow from assuming the labels were encoded in alphabetical order. They are not confirmed.
 
-- **Broken Element (1):** Catastrophically impacts return loss (S11) and VSWR, completely shifting resonant frequency and degrading Gain and Bandwidth.
-- **Length Variation (2):** Shifts resonance away from the operating frequency, impacting impedance, bandwidth, S11, efficiency, and VSWR.
-- **Bad Connection (3):** Introduces series resistance, directly hitting efficiency, gain, and real impedance (ZRealZReal​).
-- **Bending (4):** Distorts current distribution and radiation patterns, primarily affecting Gain and reactive impedance (ZImagZImag​).
-- **Humidity (5):** Water has a high relative permittivity (ϵr≈80ϵr​≈80), which increases electrical length, introduces heavy dielectric losses, and impacts efficiency, impedance, and bandwidth.
+## What I Expected
 
-## Data Analysis & Results
+Going only on what each fault does physically:
 
-To evaluate feature sensitivity, the average Z-score for each feature was calculated and grouped by fault type. Because the data is Z-scored globally, a value of 0 represents the dataset-wide average, while a value of ±1 indicates one standard deviation away.
+- **Broken Element:** The most severe fault, with a big effect on almost everything.
+- **Bad Connection:** Adds resistance, so `Z_Real` should go up and efficiency should go down.
+- **Length Variation:** Shifts the frequency the antenna is tuned to, which should show up in the impedance, mostly `Z_Imag`.
+- **Bending:** Changes the radiation pattern, so mostly gain and `Z_Imag`.
+- **Humidity:** Water adds losses and makes the antenna look electrically longer, so efficiency, impedance and bandwidth.
 
-### The "Healthy" Baseline Effect
+## What the Data Shows
 
-An important nuance in the dataset is the representation of the Healthy state. Because the dataset is perfectly balanced across 6 conditions, Healthy makes up exactly 1/61/6 of the data.
+To see how each fault affects each feature, I took the average z-score of every feature for each fault type, using only the training set.
 
-Because the global mean is heavily weighted by the 5 faulty states (where efficiency drops, S11 spikes, and performance degrades), the global average (0.00.0) does not represent a "normal" antenna. Instead, optimal Healthy performance sits out on the positive tail of the distribution, while failure modes occupy the rest of the space.
+![Mean z-score per feature and fault type](feature_means.png)
 
-### Feature-by-Feature Sensitivity Summary
+Two things to keep in mind when reading this:
 
-- **S11:** Strongly sensitive to Length Variation (2) and Humidity (5).
-- **VSWR:** Strongly responsive to Length Variation (2) and Humidity (5), with minor shifts during Broken Element (1) and Bending (4).
-- **Gain:** Acts as a primary indicator for Length Variation (2) and Humidity (5).
-- **Efficiency:** Heavily degraded by Length Variation (2) and Humidity (5).
-- **Bandwidth:** Narrows noticeably under Length Variation (2) and Humidity (5).
-- **ZImagZImag​ (Reactance):** Highly sensitive to Bad Connection (3), Bending (4), and Humidity (5).
-- **ZRealZReal​ (Resistance):** Shifts visibly during Bad Connection (3) and Humidity (5).
+- **Red means above average, not bad.** High gain is good, but high VSWR is not.
+- **Zero is the average of the dataset, not a healthy antenna.** Five of the six conditions are faults, so the average is mostly made up of faulty antennas. It makes more sense to compare each fault to the Healthy row than to zero.
+
+### Healthy
+
+Healthy has the lowest S11 (-1.87) and VSWR (-0.94), and the highest bandwidth (1.45), efficiency (1.66) and gain (1.28). This is exactly what we would want from a working antenna. Every fault is worse than Healthy on all five of these, on average.
+
+### Fault by Fault
+
+- **Broken Element:** The worst on all five of those features, and it has the highest `Z_Imag` (1.97) and lowest `Z_Real` (-1.21). This matches what I expected.
+- **Bad Connection:** Stands out with the highest `Z_Real` (1.83). Efficiency (-0.82), gain (-0.64) and bandwidth (-0.86) are the second worst. This also matches.
+- **Length Variation:** Has the lowest `Z_Imag` (-0.95), and a low `Z_Real` (-0.68). So the impedance is what gives it away, as expected.
+- **Humidity:** Efficiency (-0.17) and bandwidth (0.29) are well below Healthy, and `Z_Imag` (-0.73) is low. `Z_Real` (0.01) is almost the same as Healthy, so only part of the impedance changes.
+- **Bending:** The mildest fault. Gain (0.58) is lower than Healthy, but so are efficiency and bandwidth, and by more. It does not single out gain the way I expected.
+
+Bending, Humidity and Length Variation are the least certain names. The values are believable, but they are not distinct enough to prove which is which.
+
+## The Decision Tree
+
+![Decision tree](tree.png)
+
+The tree only needs five splits to separate all 1,055 training rows, and it uses four of the seven features. With the correct labels it reads quite nicely:
+
+1. `S11` at or below -0.731 is **Healthy**.
+2. Of the rest, `Z_Real` above 0.741 is **Bad Connection**.
+3. `Z_Imag` then splits what is left into two pairs, at -0.253.
+4. In the lower pair, `Z_Real` at or below -0.384 is **Length Variation**, otherwise it is **Humidity**.
+5. In the higher pair, bandwidth at or below -0.455 is **Broken Element**, otherwise it is **Bending**.
+
+These are mostly the same features that stood out in the heatmap. It also shows why an average near zero doesn't make a feature useless. Humidity has an average `Z_Real` of 0.01, but that is still enough to tell it apart from Length Variation.
+
+## Limitations
+
+- The tree is perfect on the data it was trained on. I have not scored it on the test set yet, so this says nothing about new data.
+- The features were standardised across the entire dataset before it was published, so there is some leakage from the test data into the training data.
+- The values are z-scores and not real units, so I can't check them against targets such as 50 Ω or -10 dB.
+- Real measurements are rarely separated this cleanly. The Kaggle page doesn't say how the data was collected, so I would not assume this works on real antennas.
