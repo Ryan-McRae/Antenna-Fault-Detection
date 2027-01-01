@@ -67,6 +67,7 @@ def ttv_split(pcts:list=[70,20,10],
 def group_wise_comparison():
     query = """
     select 
+            t."Fault_Type" as fault_type,
             avg(t."S11 (dB)") as s11_mean,
             avg(t."BW (MHz)") as bw_mean,
             avg(t."Eff (%)") as eff_mean,
@@ -76,11 +77,11 @@ def group_wise_comparison():
             avg(t."Z_Real (Ohms)") as z_real_mean
     from train t 
     group by t."Fault_Type"
-
+    order by t."Fault_Type"
     """
     df = dbman.extract(query=query)
 
-    return df
+    return df.set_index("fault_type")
 
 def get_table(table:str="train"):
     q = f"""
