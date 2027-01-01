@@ -1,7 +1,6 @@
 cloudpickle==3.1.2
 contourpy==1.4.0
 cycler==0.12.1
--e git+ssh://git@github.com/Ryan-McRae/Antenna-Fault-Detection.git@5bcc3c22eaa973b85d9b94e901784aec1129a7fd#egg=fault_detection
 fonttools==4.68.0
 joblib==1.6.0
 kiwisolver==1.5.1

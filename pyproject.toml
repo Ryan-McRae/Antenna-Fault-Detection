@@ -11,5 +11,5 @@ dynamic = ["dependencies"]
 dependencies = { file = ["requirements.txt"] }
 
 [tool.setuptools.packages.find]
-where = ["."]
+where = ["src"]
 include = ["fault_detection*"]
